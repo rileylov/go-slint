@@ -85,7 +85,10 @@ jobs:
 
       - name: Install build deps
         if: matrix.apt != ''
-        run: sudo apt-get update && sudo apt-get install -y ${{ matrix.apt }}
+        # Retries + a short timeout: see the same step in ci.yml.
+        run: |
+          apt="sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
+          $apt update && $apt install -y ${{ matrix.apt }}
 
       # gnullvm only: `zig ar` (llvm-ar) is used to fold the LLVM short-import umbrella
       # lib into libgoslint.a (GNU ar mangles those members). Nothing else needs zig —

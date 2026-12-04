@@ -56,7 +56,11 @@ jobs:
       - name: Install build deps
         # libgl-dev: the GL examples import go-gl, whose cgo needs `pkg-config gl`
         # to compile (headers only — no display needed; the tests never open GL).
-        run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev libgl-dev
+        # Retries + a short timeout: Ubuntu's mirrors are sometimes unreachable from the
+        # runners, and a single stalled download otherwise fails the job after minutes.
+        run: |
+          apt="sudo apt-get -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30"
+          $apt update && $apt install -y libfontconfig-dev libgl-dev
 
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal --no-self-update
