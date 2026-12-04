@@ -66,6 +66,17 @@ Fix the affected function to match the new API, then re-run `make lib` and
 `make test` (conformance must stay green). Commit the shim changes **with** the
 `.slint-version` bump.
 
+### Check the Android platform wrapper
+
+`rust/goslint-sys/src/android.rs` wraps Slint's `AndroidPlatform` in
+`ReleasablePlatform` so each closed Activity's platform can be freed. It forwards every
+method of Slint's `Platform` trait. A method added in the new release still compiles,
+but silently uses the trait's default instead of Android's. Diff the trait
+(`slint/internal/core/platform.rs`) against the old tag and forward any new method.
+If Slint has fixed the leak itself, the wrapper can go. To check, see whether a
+window still holds a strong `SlintContext` that the platform owns. Run `make
+check-android` either way.
+
 ## Versioning
 
 Keep go-slint's own version meaningful relative to Slint:

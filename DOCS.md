@@ -705,6 +705,22 @@ as a c-shared, and packages + signs. Point `ANDROID_HOME`/`ANDROID_NDK_HOME` at 
 and NDK; flags set `-package`, `-label`, `-abi`, `-min-sdk`, `-keystore`, etc. (a
 debug keystore is created automatically).
 
+**One `goslint_android_main` call per screen.** Android can close your app's screen
+(its Activity) while the process keeps running, for example after Back, and opens a
+fresh one when the user returns. Each new screen calls `goslint_android_main` again,
+on a new thread. So when `Run` returns, close the windows, images and timers that call
+created, and stop goroutines that serve them. Anything still referenced stays in
+memory for the life of the process. Also:
+
+- **Back closes the screen** unless your UI handles it. To go back inside the app
+  instead, handle `Key.Back` in a `FocusScope`'s `key-pressed` and return `accept`.
+- **`slint.AndroidActivity()` belongs to one screen.** Read it again in each
+  `goslint_android_main` call. It returns 0 once that screen is gone.
+- **Don't block on Android's main thread before `Run`.** A JNI call that posts work to
+  the main thread and waits for it (`runOnUiThread` plus a wait) stalls: until the event
+  loop starts, the main thread is itself waiting on yours. Post without waiting, or
+  make the call after `Run` has started (from a callback or timer).
+
 **Prerequisites (one-time host setup).** You need a JDK (17+) and the Android
 command-line tools. On macOS via Homebrew:
 

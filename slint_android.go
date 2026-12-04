@@ -14,7 +14,9 @@ func AndroidJavaVM() uintptr { return slintsys.AndroidJavaVM() }
 
 // AndroidActivity returns the app's NativeActivity as a JNI jobject — also the
 // android.content.Context most platform APIs require. The reference is owned by
-// the framework: never delete it. For classes from your own dex, resolve them
-// through this activity's getClassLoader(), not FindClass (native threads only
-// see system classes).
+// the framework: never delete it. It belongs to the current screen: Android starts a
+// new Activity (and a new goslint_android_main call) after the old one is destroyed,
+// and AndroidActivity returns 0 in between, so don't keep it across calls. For
+// classes from your own dex, resolve them through this activity's getClassLoader(),
+// not FindClass (native threads only see system classes).
 func AndroidActivity() uintptr { return slintsys.AndroidActivity() }

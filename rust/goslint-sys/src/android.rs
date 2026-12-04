@@ -13,9 +13,17 @@
 // circular build dependency between the two libraries. Go's cgo resolves goslint_*
 // from this already-loaded library via a NEEDED entry.
 
+use std::cell::{Cell, RefCell};
 use std::ffi::{CStr, CString};
 use std::os::raw::{c_char, c_int, c_void};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicPtr, Ordering};
+
+use i_slint_backend_android_activity::AndroidPlatform;
+use i_slint_core::api::PlatformError;
+use i_slint_core::platform::{Clipboard, EventLoopProxy, Platform, WindowAdapter};
+use i_slint_core::{InternalToken, SlintContextWeak};
+use std::time::Duration;
 
 extern "C" {
     fn dlopen(filename: *const c_char, flag: c_int) -> *mut c_void;
@@ -69,10 +77,100 @@ pub extern "C" fn goslint_android_java_vm() -> *mut c_void {
 }
 
 /// The NativeActivity `jobject` (a JNI reference owned by the framework — do NOT
-/// delete it), or NULL before android_main has run.
+/// delete it), or NULL before android_main has run and after its activity is
+/// destroyed (the framework deletes the reference then).
 #[no_mangle]
 pub extern "C" fn goslint_android_activity() -> *mut c_void {
     ACTIVITY.load(Ordering::Acquire)
+}
+
+// Slint's AndroidPlatform, in a slot android_main empties when its activity ends.
+//
+// Slint keeps the platform in a thread-local SlintContext, and the platform's one
+// window holds a strong handle back to that context, so the thread-local's
+// destructor frees neither. Every recreated activity would keep its window, Skia
+// renderer and the Java helper that pins the Activity. Emptying the slot breaks the
+// cycle. Every Platform method is forwarded (see UPDATING.md).
+struct ReleasablePlatform {
+    slot: Rc<RefCell<Option<AndroidPlatform>>>,
+    // The clock stops here once the platform is gone, so time never runs backwards.
+    last_time: Cell<Duration>,
+}
+
+impl ReleasablePlatform {
+    fn with<R>(&self, gone: R, f: impl FnOnce(&AndroidPlatform) -> R) -> R {
+        self.slot.borrow().as_ref().map_or(gone, f)
+    }
+}
+
+const PLATFORM_RELEASED: &str = "the Android platform was released: its activity is destroyed";
+
+impl Platform for ReleasablePlatform {
+    fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
+        self.with(Err(PLATFORM_RELEASED.into()), |p| p.create_window_adapter())
+    }
+    fn run_event_loop(&self) -> Result<(), PlatformError> {
+        self.with(Err(PLATFORM_RELEASED.into()), |p| p.run_event_loop())
+    }
+    fn process_events(
+        &self,
+        timeout: Option<Duration>,
+        token: InternalToken,
+    ) -> Result<std::ops::ControlFlow<()>, PlatformError> {
+        self.with(Err(PLATFORM_RELEASED.into()), |p| {
+            p.process_events(timeout, token)
+        })
+    }
+    fn bind_context(&self, ctx: SlintContextWeak, token: InternalToken) {
+        self.with((), |p| p.bind_context(ctx, token))
+    }
+    #[allow(deprecated)]
+    fn set_event_loop_quit_on_last_window_closed(&self, quit: bool) {
+        self.with((), |p| p.set_event_loop_quit_on_last_window_closed(quit))
+    }
+    fn new_event_loop_proxy(&self) -> Option<Box<dyn EventLoopProxy>> {
+        self.with(None, |p| p.new_event_loop_proxy())
+    }
+    fn duration_since_start(&self) -> Duration {
+        let t = self.with(self.last_time.get(), |p| p.duration_since_start());
+        self.last_time.set(t);
+        t
+    }
+    fn click_interval(&self) -> Duration {
+        self.with(Duration::ZERO, |p| p.click_interval())
+    }
+    fn cursor_flash_cycle(&self) -> Duration {
+        self.with(Duration::ZERO, |p| p.cursor_flash_cycle())
+    }
+    fn set_clipboard_text(&self, text: &str, clipboard: Clipboard) {
+        self.with((), |p| p.set_clipboard_text(text, clipboard))
+    }
+    fn clipboard_text(&self, clipboard: Clipboard) -> Option<String> {
+        self.with(None, |p| p.clipboard_text(clipboard))
+    }
+    fn debug_log(&self, arguments: std::fmt::Arguments) {
+        match self.slot.borrow().as_ref() {
+            Some(p) => p.debug_log(arguments),
+            None => alog(ANDROID_LOG_INFO, &arguments.to_string()),
+        }
+    }
+    fn open_url(&self, url: &str) -> Result<(), PlatformError> {
+        self.with(Err(PLATFORM_RELEASED.into()), |p| p.open_url(url))
+    }
+    fn long_press_interval(&self, token: InternalToken) -> Duration {
+        self.with(Duration::ZERO, |p| p.long_press_interval(token))
+    }
+}
+
+// release_platform drops the activity's platform once the app's entry returned.
+// A window still shown holds its component, and the component its window, so
+// hide it first.
+fn release_platform(slot: &RefCell<Option<AndroidPlatform>>) {
+    let Some(platform) = slot.borrow_mut().take() else { return };
+    if let Ok(adapter) = platform.create_window_adapter() {
+        let _ = adapter.window().hide();
+    }
+    drop(platform);
 }
 
 #[no_mangle]
@@ -94,9 +192,13 @@ pub extern "C" fn android_main(app: i_slint_backend_android_activity::AndroidApp
         JAVA_VM.store(app.vm_as_ptr(), Ordering::Release);
         ACTIVITY.store(app.activity_as_ptr(), Ordering::Release);
 
-        if let Err(e) = i_slint_core::platform::set_platform(Box::new(
-            i_slint_backend_android_activity::AndroidPlatform::new(app),
-        )) {
+        let platform = Rc::new(RefCell::new(Some(AndroidPlatform::new(app))));
+        if let Err(e) =
+            i_slint_core::platform::set_platform(Box::new(ReleasablePlatform {
+                slot: platform.clone(),
+                last_time: Cell::default(),
+            }))
+        {
             alog(
                 ANDROID_LOG_ERROR,
                 &format!("set_platform failed: {e:?} (AlreadySet = the activity was recreated in a live process)"),
@@ -130,6 +232,9 @@ pub extern "C" fn android_main(app: i_slint_backend_android_activity::AndroidApp
             alog(ANDROID_LOG_INFO, "handing off to goslint_android_main");
             entry(c_dir.as_ptr()); // blocks running the event loop; c_dir outlives it
         }
+        ACTIVITY.store(std::ptr::null_mut(), Ordering::Release);
+        release_platform(&platform);
+        alog(ANDROID_LOG_INFO, "goslint_android_main returned; activity platform released");
     }));
     if r.is_err() {
         alog(ANDROID_LOG_ERROR, "panic in android_main — the app cannot start");

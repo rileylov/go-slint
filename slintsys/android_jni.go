@@ -18,7 +18,8 @@ func AndroidJavaVM() uintptr {
 	return uintptr(unsafe.Pointer(C.goslint_android_java_vm()))
 }
 
-// AndroidActivity returns the app's NativeActivity as a JNI jobject reference.
+// AndroidActivity returns the app's NativeActivity as a JNI jobject reference,
+// or 0 before the Android entry has run and after its activity is destroyed.
 // It doubles as the android.content.Context most platform APIs want. The
 // reference is owned by the Android framework: do NOT delete it or wrap it in
 // anything that would. Use the activity's getClassLoader() to look up app/dex
