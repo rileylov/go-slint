@@ -7,7 +7,9 @@ import (
 	"image"
 	"image/draw"
 	"io/fs"
+	"os"
 	pathpkg "path"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"unsafe"
@@ -134,7 +136,8 @@ func (e *DiagnosticError) Error() string {
 
 // Compilation is a successfully compiled set of components.
 type Compilation struct {
-	result *slintsys.Result
+	result      *slintsys.Result
+	precompiled bool // read by LoadPrecompiled
 }
 
 // Option configures a compilation.
@@ -227,22 +230,51 @@ func CompileSource(path, source string, opts ...Option) (*Compilation, error) {
 //	var ui embed.FS
 //	comp, err := slint.CompileFS(ui, "app.slint")
 func CompileFS(fsys fs.FS, entry string, opts ...Option) (*Compilation, error) {
-	src, err := fs.ReadFile(fsys, entry)
+	src, imports, err := fromFS(fsys, entry)
 	if err != nil {
-		return nil, fmt.Errorf("slint: read entry %q: %w", entry, err)
+		return nil, err
+	}
+	// Our FS loader resolves embedded imports; user-supplied opts still apply (and a
+	// user WithFileLoader, coming later, would override ours).
+	return CompileSource(entry, src, append([]Option{imports}, opts...)...)
+}
+
+// fromFS reads the `.slint` file entry from fsys, and gives the option that has
+// everything it imports read from there too.
+func fromFS(fsys fs.FS, entry string) (src string, imports Option, err error) {
+	b, err := fs.ReadFile(fsys, entry)
+	if err != nil {
+		return "", nil, fmt.Errorf("slint: read entry %q: %w", entry, err)
 	}
 	loader := func(path string) (string, bool) {
-		p := pathpkg.Clean(path)
+		p := nameInFS(path)
 		b, err := fs.ReadFile(fsys, p)
 		if err != nil {
 			return "", false
 		}
 		return embedImages(fsys, p, string(b)), true
 	}
-	// Our FS loader resolves embedded imports; user-supplied opts still apply (and a
-	// user WithFileLoader, coming later, would override ours).
-	return CompileSource(entry, embedImages(fsys, pathpkg.Clean(entry), string(src)),
-		append([]Option{WithFileLoader(loader)}, opts...)...)
+	return embedImages(fsys, pathpkg.Clean(entry), string(b)), WithFileLoader(loader), nil
+}
+
+// nameInFS is the name that path, an import the compiler asks for, has in the fs.FS.
+// The two are the same, but for two things. On Windows the compiler asks for
+// parts\card.slint (since Slint 1.19), and an fs.FS has slashes everywhere. And if the
+// working directory has such a file as well, the compiler asks for that one, by its
+// absolute path. What is embedded comes first, or an app would show other markup when it
+// is started where the sources are.
+func nameInFS(path string) string {
+	if filepath.IsAbs(path) {
+		wd, _ := os.Getwd()
+		// ($PWD, and so wd, may go by way of a link; the compiler's path doesn't.)
+		real, _ := filepath.EvalSymlinks(wd)
+		for _, dir := range []string{wd, real} {
+			if rel, err := filepath.Rel(dir, path); err == nil && filepath.IsLocal(rel) {
+				return filepath.ToSlash(rel)
+			}
+		}
+	}
+	return pathpkg.Clean(filepath.ToSlash(path))
 }
 
 // imageURLRe matches the path argument of `@image-url("…")`. Only the quoted

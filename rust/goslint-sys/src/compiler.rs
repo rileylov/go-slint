@@ -51,6 +51,12 @@ pub unsafe extern "C" fn goslint_compiler_set_edition(c: *mut Compiler, major: u
     guard((), || {
         if let Some(c) = c.as_mut() {
             c.set_edition((major, minor));
+            // (It can't be read back from the compiler, which precompile.rs needs to do.)
+            #[cfg(feature = "precompile")]
+            {
+                let config = c.compiler_configuration(i_slint_core::InternalToken);
+                config.edition = Some((major, minor).into());
+            }
         }
     })
 }

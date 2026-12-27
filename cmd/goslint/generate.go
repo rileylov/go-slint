@@ -48,6 +48,7 @@ func cmdGenerate(args []string) error {
 	comp := flags.String("component", "", "")
 	style := flags.String("style", "fluent", "")
 	edition := flags.String("edition", "", "")
+	precompile := flags.Bool("precompile", false, "")
 	parseErr := flags.Parse(args)
 
 	// Decide how this invocation maps to work: an explicit file (or a flag we don't
@@ -96,6 +97,9 @@ func cmdGenerate(args []string) error {
 			job := []string{"-o", e + ".go", "-style", *style}
 			if *edition != "" {
 				job = append(job, "-edition", *edition)
+			}
+			if *precompile {
+				job = append(job, "-precompile")
 			}
 			if *pkg != "" {
 				job = append(job, "-package", *pkg)

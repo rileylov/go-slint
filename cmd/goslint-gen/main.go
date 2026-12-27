@@ -28,6 +28,7 @@ func main() {
 	component := flag.String("component", "", "component to wrap (default: last exported)")
 	style := flag.String("style", "fluent", "widget style baked into the generated compile()")
 	editionFlag := flag.String("edition", "", "Slint edition baked into the generated compile(), e.g. 1.19 (default: none — the behavior of Slint 1.18 and earlier)")
+	precompile := flag.Bool("precompile", false, "also write what the markup compiles to (app.slintc for app.slint.go), which the generated code reads when the app starts instead of compiling")
 	flag.Parse()
 	opts := compileOpts{style: *style}
 	if *editionFlag != "" {
@@ -39,7 +40,7 @@ func main() {
 	}
 	in := flag.Arg(0)
 	if in == "" {
-		fmt.Fprintln(os.Stderr, "usage: goslint generate [-o out.go] [-package p] [-component C] [-style s] [-edition 1.19] <input.slint>")
+		fmt.Fprintln(os.Stderr, "usage: goslint generate [-o out.go] [-package p] [-component C] [-style s] [-edition 1.19] [-precompile] <input.slint>")
 		os.Exit(2)
 	}
 	if *out == "" {
@@ -130,14 +131,30 @@ func main() {
 		fmt.Fprintln(os.Stderr, "goslint: warning:", w)
 	}
 
+	if *precompile {
+		opts.precompiled = precompiledName(*out)
+	}
 	code, err := generate(&iface, *pkg, opts, rel, files, assets)
 	if err != nil {
 		fatal(err)
 	}
-	if err := os.WriteFile(*out, code, 0o644); err != nil {
+	if *precompile {
+		data, err := precompileMarkup(inAbs, opts, append(sortedKeys(files), assets...))
+		if err != nil {
+			fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(filepath.Dir(outAbs), opts.precompiled), data, 0o644); err != nil {
+			fatal(err)
+		}
+	}
+	if err := os.WriteFile(outAbs, code, 0o644); err != nil {
 		fatal(err)
 	}
-	fmt.Printf("generated %s (%s.%s)\n", *out, *pkg, exported(iface.Component))
+	wrote := *out
+	if *precompile {
+		wrote += " and " + opts.precompiled
+	}
+	fmt.Printf("generated %s (%s.%s)\n", wrote, *pkg, exported(iface.Component))
 }
 
 // parseEdition reads an edition as written in slint-project.json: "1.19".

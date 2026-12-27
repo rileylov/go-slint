@@ -695,6 +695,26 @@ pkg-config, the `goslint_pkgconfig` tag still works with the `goslint.pc` that
 `setup` also writes.) On Windows add `-ldflags=-H=windowsgui` yourself to suppress
 the console.
 
+**A faster start.** An app compiles its markup each time it starts. With a small UI you
+won't notice; with a big one it can be most of the wait for the first picture (for one of
+11,000 lines, 0.37 s of 0.5 s on a desktop PC). To do that work when you build instead,
+add `-precompile` to the directive:
+
+```go
+//go:generate goslint generate -precompile -o ui/app.slint.go -package ui ui/app.slint
+```
+
+This also writes `ui/app.slintc`: what the markup compiles to (1.3 MB for those 11,000
+lines), which the generated code embeds and reads. `goslint build`/`run`/`dev` keep it up
+to date like the `.slint.go`; commit both or neither. It is only ever used when it fits:
+the app compares it with the markup it embeds and with its own version of Slint, and if
+either has changed it compiles the markup as before, so a stale file costs time and never
+shows an old UI. It needs a fixed style (`fluent`, the default, is one; `native` is a
+different one on each system) and all imports in the project, not from `@library` paths.
+
+With the dynamic API, `slint.Precompile` makes the bytes and `slint.LoadPrecompiled` takes
+the place of `CompileFS`.
+
 **Android.** Your package needs an entry exporting `goslint_android_main`;
 `goslint android build` writes one (`android_main.go`) for you on first run. It's
 gated on a custom `goslint_android` build tag rather than the android GOOS (and

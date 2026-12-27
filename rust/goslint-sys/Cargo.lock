@@ -609,6 +609,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cobs"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0fa961b519f0b462e3a3b4a34b64d119eeaca1d59af726fe450bbba07a9fc0a1"
+dependencies = [
+ "thiserror 2.0.18",
+]
+
+[[package]]
 name = "codespan-reporting"
 version = "0.13.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -912,6 +921,21 @@ name = "either"
 version = "1.16.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "91622ff5e7162018101f2fea40d6ebf4a78bbe5a49736a2020649edf9693679e"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "embedded-io"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ef1a6892d9eef45c8fa6b9e0086428a2cca8491aca8f787c534a3d6d0bcb3ced"
+
+[[package]]
+name = "embedded-io"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "edd0f118536f44f5ccd48bcb8b111bdc3de888b58c74639dfb034a357d0f206d"
 
 [[package]]
 name = "endi"
@@ -969,6 +993,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f1a05365e3b1c6d1650318537c7460c6923f1abdd272ad6842baa2b509957a06"
 dependencies = [
  "num-traits",
+ "serde",
 ]
 
 [[package]]
@@ -1555,7 +1580,7 @@ checksum = "48ce8546b993eaf241d69ded33b1be6d205dd9857ec879d9d18bd05d3676e144"
 
 [[package]]
 name = "i-slint-backend-android-activity"
-version = "1.19.0"
+version = "1.19.1"
 dependencies = [
  "android-activity 0.5.2",
  "android-activity 0.6.1",
@@ -1570,7 +1595,7 @@ dependencies = [
 
 [[package]]
 name = "i-slint-backend-linuxkms"
-version = "1.19.0"
+version = "1.19.1"
 dependencies = [
  "bytemuck",
  "calloop 0.14.4",
@@ -1595,7 +1620,7 @@ dependencies = [
 
 [[package]]
 name = "i-slint-backend-qt"
-version = "1.19.0"
+version = "1.19.1"
 dependencies = [
  "const-field-offset",
  "i-slint-common",
@@ -1606,7 +1631,7 @@ dependencies = [
 
 [[package]]
 name = "i-slint-backend-selector"
-version = "1.19.0"
+version = "1.19.1"
 dependencies = [
  "cfg_aliases",
  "i-slint-backend-android-activity",
@@ -1622,7 +1647,7 @@ dependencies = [
 
 [[package]]
 name = "i-slint-backend-testing"
-version = "1.19.0"
+version = "1.19.1"
 dependencies = [
  "cfg_aliases",
  "i-slint-common",
@@ -1633,7 +1658,7 @@ dependencies = [
 
 [[package]]
 name = "i-slint-backend-winit"
-version = "1.19.0"
+version = "1.19.1"
 dependencies = [
  "arboard",
  "block2 0.6.2",
@@ -1676,7 +1701,7 @@ dependencies = [
 
 [[package]]
 name = "i-slint-common"
-version = "1.19.0"
+version = "1.19.1"
 dependencies = [
  "derive_more",
  "euclid",
@@ -1688,12 +1713,13 @@ dependencies = [
  "objc2 0.6.5",
  "pulldown-cmark",
  "resvg",
+ "serde",
  "skrifa 0.44.0",
 ]
 
 [[package]]
 name = "i-slint-compiler"
-version = "1.19.0"
+version = "1.19.1"
 dependencies = [
  "annotate-snippets",
  "by_address",
@@ -1709,6 +1735,7 @@ dependencies = [
  "lyon_path",
  "num_enum",
  "once_cell",
+ "postcard",
  "rowan",
  "serde",
  "serde_json",
@@ -1721,7 +1748,7 @@ dependencies = [
 
 [[package]]
 name = "i-slint-core"
-version = "1.19.0"
+version = "1.19.1"
 dependencies = [
  "async-channel",
  "bitflags 2.13.0",
@@ -1774,7 +1801,7 @@ dependencies = [
 
 [[package]]
 name = "i-slint-core-macros"
-version = "1.19.0"
+version = "1.19.1"
 dependencies = [
  "quote",
  "serde_json",
@@ -1783,7 +1810,7 @@ dependencies = [
 
 [[package]]
 name = "i-slint-renderer-femtovg"
-version = "1.19.0"
+version = "1.19.1"
 dependencies = [
  "const-field-offset",
  "femtovg",
@@ -1801,7 +1828,7 @@ dependencies = [
 
 [[package]]
 name = "i-slint-renderer-skia"
-version = "1.19.0"
+version = "1.19.1"
 dependencies = [
  "bytemuck",
  "cfg_aliases",
@@ -1837,7 +1864,7 @@ dependencies = [
 
 [[package]]
 name = "i-slint-renderer-software"
-version = "1.19.0"
+version = "1.19.1"
 dependencies = [
  "bytemuck",
  "clru",
@@ -3262,6 +3289,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "postcard"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5431b3dcfdf6d1985c87d11f267a171c0dec0a8cd544c6727b747d36365f1fca"
+dependencies = [
+ "cobs",
+ "embedded-io 0.4.0",
+ "embedded-io 0.6.1",
+ "serde",
+]
+
+[[package]]
 name = "potential_utf"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3792,14 +3831,13 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 
 [[package]]
 name = "slint-interpreter"
-version = "1.19.0"
+version = "1.19.1"
 dependencies = [
  "derive_more",
  "either",
  "hashbrown 0.16.1",
  "i-slint-backend-linuxkms",
  "i-slint-backend-selector",
- "i-slint-backend-winit",
  "i-slint-common",
  "i-slint-compiler",
  "i-slint-core",
@@ -4449,6 +4487,7 @@ dependencies = [
  "idna",
  "percent-encoding",
  "serde",
+ "serde_derive",
 ]
 
 [[package]]

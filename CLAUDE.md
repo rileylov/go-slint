@@ -40,8 +40,9 @@ pkg-config is needed on any platform); `link_pkgconfig.go` (`-tags goslint_pkgco
 — `#cgo pkg-config: goslint`, for users who prefer pkg-config). `goslint setup`
 writes both `goslint.pc` and a `cgo_ldflags` file; the CLI reads the latter and
 exports `CGO_ENABLED=1` + `CGO_LDFLAGS`. Updating Slint is low-friction: the shim binds
-only the stable `slint-interpreter` API, so a breaking change surfaces as a
-localized Rust compile error in `make lib`, not a silent runtime break.
+only the stable `slint-interpreter` API (with one exception, `precompile.rs`: see
+"Precompiled markup"), so a breaking change surfaces as a localized Rust compile error
+in `make lib`, not a silent runtime break.
 
 ## Layer 0 conventions (enforced)
 
@@ -108,6 +109,28 @@ notifies**, the Rust side never does, so a change is signalled exactly once. A
 Append/SetRowData) from a background goroutine must go through
 `InvokeFromEventLoop` — Slint's context is thread-local (lock with
 `runtime.LockOSThread`).
+
+## Precompiled markup
+
+`goslint generate -precompile` → `slint.Precompile` → `Compiler.Precompile` →
+`rust/goslint-sys/src/precompile.rs`: the compiled unit (Slint's LLR) as bytes, which
+`slint.LoadPrecompiled` turns back into a `Compilation` in place of compiling.
+
+- **It rests on Slint internals**: `i_slint_compiler::llr::serialize` and
+  `CompilationResult::from_compilation_unit`, made for Slint's microcontroller viewer
+  and free to change in any release. So it all sits behind the cargo feature
+  `precompile` (on by default), and nothing else may depend on it. Without the feature
+  the C functions are still there and say no, `goslint_precompiled_format()` is NULL,
+  `-precompile` warns and writes an empty file, and apps compile their markup.
+- **Slint's format isn't stable**, so the bytes carry `goslint_precompiled_format()`
+  (the pin in `.slint-version`, and a number for what this module does to a unit; count
+  that up when it changes) and are read by a library with the same string only.
+- **Bytes that don't fit must never be shown.** The head that `precompile.go` writes has
+  the options, every file that was read (with a SHA-256 of them all) and those that were
+  looked for in vain. `LoadPrecompiled` checks these against the `fs.FS` and compiles if
+  anything differs. An option that changes what a compile comes to must be in
+  `Compiler.Settings` (or set `elsewhere`, if it brings in markup from outside the FS).
+- The same markup must give the same bytes, or every build would change a committed file.
 
 ## Distribution
 
@@ -189,7 +212,8 @@ experimental feature enabled (the name list is read from the driver's
 under its `//edition:` directive or else the current edition, `//include_path:` and
 `//library_path(name):` honored, test fonts, OS=Windows: 0 failures, 0 compile errors.
 A compile or create error is only logged, not failed — read the `-v` summary line
-(`make conformance`) after a Slint update.
+(`make conformance`) after a Slint update. Each case also runs from its precompiled form,
+where any difference from the compiled one is a failure.
 
 **Editions (Slint 1.19).** `slint.WithEdition(major, minor)` → `Compiler::set_edition`.
 No edition means pre-edition (1.18) behavior, which is what go-slint leaves as the

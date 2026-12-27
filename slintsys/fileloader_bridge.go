@@ -22,4 +22,5 @@ import "runtime/cgo"
 func (c *Compiler) SetFileLoader(fn FileLoader) {
 	h := cgo.NewHandle(&fileLoaderState{fn: fn})
 	C.goslintCompilerSetFileLoaderBridge(c.ptr, C.uintptr_t(h))
+	c.elsewhere = "a file loader"
 }

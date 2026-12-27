@@ -7,6 +7,13 @@ version = "0.0.0"
 edition = "2021"
 publish = false
 
+[features]
+default = ["precompile"]
+# Precompiled markup (src/precompile.rs). It rests on internals of Slint that may change
+# in any release. If one breaks it, take it out of `default`: the library builds without
+# it, and apps compile their markup at the start as they did before.
+precompile = ["slint-interpreter/internal-mcu-interpreter", "i-slint-compiler/serde"]
+
 [lib]
 name = "goslint"
 crate-type = ["staticlib", "cdylib"]
@@ -52,8 +59,8 @@ tr = { version = "0.1", default-features = false }
 spin_on = "0.1"
 # Read the rich langtype::Type exposed by the interpreter's
 # properties_and_callbacks(): introspect.rs emits it as typed-codegen JSON for
-# `goslint generate`, and instance.rs checks invoke arguments against it. Those are
-# the only two places we touch the compiler's (less-stable) internal types.
+# `goslint generate`, and instance.rs checks invoke arguments against it. Those, and
+# precompile.rs, are the only places we touch the compiler's (less-stable) internal types.
 i-slint-compiler = { path = "../../slint/internal/compiler" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

@@ -192,9 +192,16 @@ jobs:
                     newlibs="$newlibs $tok"
                   fi
                   ;;
+                # Rust's std asks for this one since 1.100. zig has it by the DLL's name only.
+                -lsynchronization) newlibs="$newlibs -lapi-ms-win-core-synch-l1-2-0" ;;
                 *) newlibs="$newlibs $tok" ;;
               esac
             done
+            # Rust 1.100 doesn't list the unwinder any more, but the lib needs it all the same.
+            case " $newlibs " in
+              *" -lunwind "*) ;;
+              *) newlibs="$newlibs -lunwind" ;;
+            esac
             if [ -n "$merge" ]; then
               # llvm-ar's MRI dialect uses CREATE (a fresh archive), not GNU ar's OPEN.
               { echo "CREATE $dest.merged"; echo "ADDLIB $dest"; for p in $merge; do echo "ADDLIB $p"; done; echo "SAVE"; echo "END"; } > merge.mri

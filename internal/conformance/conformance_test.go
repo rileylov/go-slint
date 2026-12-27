@@ -3,6 +3,9 @@
 // "fluent"), create every exported component, and assert its `out property
 // <bool> test` is true (vacuous pass when absent).
 //
+// Each case is run twice: compiled, and read back from its precompiled form
+// (slintsys.Compiler.Precompile), which has to come to the same.
+//
 // It lives in its own package so it gets a dedicated test binary/process — the
 // headless backend may be initialized only once per process, and Slint's
 // platform/context is thread-local, so everything runs on one locked OS thread.
@@ -142,9 +145,14 @@ func TestConformance(t *testing.T) {
 	counts := map[outcome]int{}
 	var failures, errored []string
 	for _, f := range files {
-		o, detail := runCase(f)
+		o, detail := runCase(f, (*slintsys.Compiler).BuildFromSource)
 		counts[o]++
 		rel, _ := filepath.Rel(root, f)
+		if slintsys.PrecompiledFormat() != "" {
+			if po, pdetail := runCase(f, precompiled); po != o || pdetail != detail && o != compileErr {
+				t.Errorf("[PRECOMPILED] %s: outcome %d %s, compiled %d %s", rel, po, pdetail, o, detail)
+			}
+		}
 		switch o {
 		case fail:
 			failures = append(failures, rel+": "+detail)
@@ -197,7 +205,16 @@ func collectCases(t *testing.T, root string, dirs []string) []string {
 	return files
 }
 
-func runCase(path string) (outcome, string) {
+// precompiled builds a case by way of its precompiled form.
+func precompiled(c *slintsys.Compiler, src, path string) (*slintsys.Result, error) {
+	data, err := c.Precompile(src, path)
+	if err != nil {
+		return nil, err
+	}
+	return slintsys.ResultFromPrecompiled(data)
+}
+
+func runCase(path string, build func(c *slintsys.Compiler, src, path string) (*slintsys.Result, error)) (outcome, string) {
 	src, err := os.ReadFile(path)
 	if err != nil {
 		return compileErr, err.Error()
@@ -219,7 +236,7 @@ func runCase(path string) (outcome, string) {
 		c.SetLibraryPaths(libs)
 	}
 
-	r, err := c.BuildFromSource(source, path)
+	r, err := build(c, source, path)
 	if err != nil {
 		return compileErr, err.Error()
 	}

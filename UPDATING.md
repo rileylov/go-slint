@@ -6,7 +6,8 @@ Updating means bumping the pin, rebuilding, verifying, and tagging a new release
 
 Because the shim binds only `slint-interpreter`'s **stable public Rust API**, most
 Slint releases need **no code changes** — and any breaking change surfaces as a
-*Rust compile error in `make lib`*, never a silent runtime break.
+*Rust compile error in `make lib`*, never a silent runtime break. (The exception is
+precompiled markup, which uses Slint internals; it can be switched off, see below.)
 
 ## Automated path (recommended)
 
@@ -61,6 +62,10 @@ The interpreter API changed. The error points at the exact function in the shim
 - `instance.rs` — properties, callbacks, globals
 - `compiler.rs` — `Compiler` / `CompilationResult`
 - `model.rs` — the `Model` / `ModelRc` bridge
+- `precompile.rs` — Slint internals, which may change in any release. If it can't be
+  fixed quickly, take `precompile` out of `default` in `rust/goslint-sys/Cargo.toml` and
+  release without it: apps then compile their markup when they start, and nothing else
+  changes for them
 
 Fix the affected function to match the new API, then re-run `make lib` and
 `make test` (conformance must stay green). Commit the shim changes **with** the

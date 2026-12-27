@@ -17,6 +17,10 @@ type edition struct{ major, minor uint32 }
 type compileOpts struct {
 	style   string
 	edition *edition // nil: no edition (pre-1.19 behavior)
+
+	// precompiled is the file with the precompiled markup, beside the generated .go;
+	// "" without -precompile.
+	precompiled string
 }
 
 // source renders the options as the slint.Option arguments of a Compile call.
@@ -75,10 +79,18 @@ func generate(iface *Interface, pkg string, opts compileOpts, relPath string, fi
 	// CompileFS resolves the entry's imports through this same embedded FS.
 	p("//go:embed %s\n", strings.Join(embedPaths, " "))
 	p("var slintFS embed.FS\n\n")
+	compile := "slint.CompileFS("
+	if opts.precompiled != "" {
+		p("// What the markup compiles to, from goslint generate -precompile. It is read in place\n")
+		p("// of compiling as long as it fits the markup and the Slint in this binary.\n//\n")
+		p("//go:embed %s\n", opts.precompiled)
+		p("var precompiled []byte\n\n")
+		compile = "slint.LoadPrecompiled(precompiled, "
+	}
 	p("var (\n\tcompileOnce sync.Once\n\tcompiled    *slint.Compilation\n\tcompileErr  error\n)\n\n")
 	p("func compile() (*slint.Compilation, error) {\n")
 	p("\tcompileOnce.Do(func() {\n")
-	p("\t\tcompiled, compileErr = slint.CompileFS(slintFS, %q, %s)\n", relPath, opts.source())
+	p("\t\tcompiled, compileErr = %sslintFS, %q, %s)\n", compile, relPath, opts.source())
 	p("\t})\n")
 	p("\treturn compiled, compileErr\n}\n\n")
 

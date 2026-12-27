@@ -8,11 +8,18 @@ import "C"
 
 import (
 	"errors"
+	"fmt"
 	"unsafe"
 )
 
 // Compiler wraps slint_interpreter::Compiler.
-type Compiler struct{ ptr *C.GoCompiler }
+type Compiler struct {
+	ptr *C.GoCompiler
+
+	// What was set, for Settings. elsewhere names a setting that has markup come from
+	// somewhere else than the source that is compiled; "" if there is none.
+	style, edition, elsewhere string
+}
 
 func NewCompiler() *Compiler { return &Compiler{ptr: C.goslint_compiler_new()} }
 
@@ -27,12 +34,14 @@ func (c *Compiler) SetStyle(style string) {
 	cs := C.CString(style)
 	defer C.free(unsafe.Pointer(cs))
 	C.goslint_compiler_set_style(c.ptr, cs)
+	c.style = style
 }
 
 // SetEdition selects the edition: the major.minor Slint release whose language
 // behavior to compile with. An unsupported one fails the build with a diagnostic.
 func (c *Compiler) SetEdition(major, minor uint32) {
 	C.goslint_compiler_set_edition(c.ptr, C.uint32_t(major), C.uint32_t(minor))
+	c.edition = fmt.Sprintf("%d.%d", major, minor)
 }
 
 // SetIncludePaths sets the paths used to resolve `.slint` imports.
@@ -51,6 +60,7 @@ func (c *Compiler) SetIncludePaths(paths []string) {
 	}()
 	// arr holds C pointers (not Go pointers), so passing &arr[0] to C is allowed.
 	C.goslint_compiler_set_include_paths(c.ptr, (**C.char)(unsafe.Pointer(&arr[0])), C.size_t(len(arr)))
+	c.elsewhere = "include paths"
 }
 
 // SetLibraryPaths sets the library paths for `@library` imports (name -> path).
@@ -75,6 +85,7 @@ func (c *Compiler) SetLibraryPaths(libs map[string]string) {
 		(**C.char)(unsafe.Pointer(&names[0])),
 		(**C.char)(unsafe.Pointer(&paths[0])),
 		C.size_t(len(names)))
+	c.elsewhere = "library paths"
 }
 
 // BuildFromSource compiles `.slint` source. Compile diagnostics are NOT an error

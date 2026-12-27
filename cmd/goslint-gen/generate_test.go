@@ -1,8 +1,14 @@
 package main
 
 import (
+	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	slint "github.com/rileylov/go-slint"
+	"github.com/rileylov/go-slint/slintsys"
 )
 
 func TestGenerate(t *testing.T) {
@@ -274,5 +280,103 @@ func TestParseEdition(t *testing.T) {
 		if _, err := parseEdition(bad); err == nil {
 			t.Errorf("parseEdition(%q) should fail", bad)
 		}
+	}
+}
+
+// With -precompile the generated code embeds the precompiled markup and reads it, under
+// the same options; without, the output is what it always was.
+func TestGeneratePrecompiled(t *testing.T) {
+	iface := &Interface{Component: "AppWindow"}
+	plain, err := generate(iface, "ui", compileOpts{style: "fluent"}, "app.slint", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(plain), "recompiled") {
+		t.Error("no -precompile must not emit anything of it")
+	}
+	code, err := generate(iface, "ui", compileOpts{style: "fluent", edition: &edition{1, 19}, precompiled: "app.slintc"}, "app.slint", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"//go:embed app.slint\nvar slintFS embed.FS",
+		"//go:embed app.slintc\nvar precompiled []byte",
+		`slint.LoadPrecompiled(precompiled, slintFS, "app.slint", slint.WithStyle("fluent"), slint.WithEdition(1, 19))`,
+	} {
+		if !strings.Contains(string(code), want) {
+			t.Errorf("generated code missing: %s", want)
+		}
+	}
+	if strings.Contains(string(code), "slint.CompileFS(") {
+		t.Error("the generated code compiles too")
+	}
+}
+
+func TestPrecompiledName(t *testing.T) {
+	for out, want := range map[string]string{
+		"app.slint.go":                       "app.slintc",
+		filepath.Join("ui", "app.slint.go"):  "app.slintc",
+		filepath.Join("ui", "generated.go"):  "generated.slintc",
+		filepath.Join("a.go", "main.window"): "main.window.slintc",
+	} {
+		if got := precompiledName(out); got != want {
+			t.Errorf("precompiledName(%q) = %q, want %q", out, got, want)
+		}
+	}
+}
+
+// TestPrecompileMarkup: what the generator writes is what the generated code can read,
+// from the files it embeds and with the options baked into it, wherever it is run from.
+func TestPrecompileMarkup(t *testing.T) {
+	if slintsys.PrecompiledFormat() == "" {
+		t.Skip("this libgoslint was built without the precompile feature")
+	}
+	home, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(home)
+	dir := t.TempDir()
+	ui := filepath.Join(dir, "ui")
+	for name, text := range map[string]string{
+		"ui/app.slint":        `import { Card } from "parts/card.slint"; export component App inherits Window { Card {} }`,
+		"ui/parts/card.slint": `import { Base } from "base.slint"; export component Card inherits Base { Image { source: @image-url("not-embedded.png"); } }`,
+		"ui/parts/base.slint": `export component Base inherits Rectangle {}`,
+		// Not the one that card.slint means, though it is where the generator is run.
+		"base.slint": `export component Base { this is no markup }`,
+	} {
+		file := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	opts := compileOpts{style: "fluent", edition: &edition{1, 19}}
+	entry := filepath.Join(ui, "app.slint")
+	data, err := precompileMarkup(entry, opts, []string{"parts/card.slint", "parts/base.slint"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app, err := slint.LoadPrecompiled(data, os.DirFS(ui), "app.slint", slint.WithStyle("fluent"), slint.WithEdition(1, 19))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	if !app.Precompiled() {
+		t.Error("the generated code would compile the markup again")
+	}
+
+	if bytes.Contains(data, []byte(filepath.Base(dir))) {
+		t.Error("it has a path of this computer in it")
+	}
+
+	// A file that wouldn't be embedded can't be part of it.
+	if _, err := precompileMarkup(entry, opts, []string{"parts/card.slint"}); err == nil || !strings.Contains(err.Error(), `"base.slint"`) {
+		t.Errorf("no complaint about the import that isn't embedded: %v", err)
 	}
 }

@@ -100,6 +100,16 @@ void        goslint_compiler_set_file_loader(GoCompiler *c, uintptr_t handle, Go
 GoCompilationResult *goslint_compiler_build_from_source(GoCompiler *c, const char *src, const char *path);
 GoCompilationResult *goslint_compiler_build_from_path(GoCompiler *c, const char *path);
 
+/* ---- precompiled markup ----
+   A compiled unit as bytes, and back. Only a library with the same format reads them:
+   compare it first (owned string; NULL if this library was built without the feature).
+   goslint_compiler_precompile gives *out_len bytes to free with goslint_bytes_free, or
+   NULL (markup with errors has them in goslint_last_error, one to a line). */
+char    *goslint_precompiled_format(void);
+uint8_t *goslint_compiler_precompile(GoCompiler *c, const char *src, const char *path, size_t *out_len);
+void     goslint_bytes_free(uint8_t *p, size_t len);
+GoCompilationResult *goslint_result_from_precompiled(const uint8_t *data, size_t len);
+
 /* ---- compilation result ---- */
 bool   goslint_result_has_errors(const GoCompilationResult *r);
 size_t goslint_result_diagnostic_count(const GoCompilationResult *r);
